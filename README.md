@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="#features"><strong>Features</strong></a> ·
+  <a href="#how-context-works"><strong>How Context Works</strong></a> ·
   <a href="#deploy-your-own"><strong>Deploy Your Own</strong></a> ·
   <a href="#running-locally"><strong>Running Locally</strong></a> ·
   <a href="#authors"><strong>Authors</strong></a>
@@ -23,6 +24,88 @@
 - Reasoning model support.
 - [shadcn/ui](https://ui.shadcn.com/) components for a modern, responsive UI powered by [Tailwind CSS](https://tailwindcss.com).
 - Built with the latest [Next.js](https://nextjs.org) App Router.
+
+## How Context Works
+
+This application demonstrates how to use **experimental context** in the AI SDK to pass dynamic data through the entire AI pipeline, enabling tools to behave differently based on application state.
+
+### Context Flow
+
+The context system connects the frontend, API, and AI tools in a multi-layered architecture:
+
+```
+User writes tweet → Frontend state (starterTweet)
+                        ↓
+User clicks send → sendMessage({ isRevision, tweet })
+                        ↓
+API receives request → experimental_context: { isRevision, tweet }
+                        ↓
+AI model sees system prompt + context
+                        ↓
+AI calls generateTweets tool → tool accesses context
+                        ↓
+Tool checks isRevision flag → modifies prompt behavior
+                        ↓
+Generates or revises tweets based on context
+```
+
+### Implementation Details
+
+**1. Context Type Definition** (`ai/types.ts`)
+
+```typescript
+export type Context = {
+  isRevision: boolean;
+  tweet?: string;
+};
+```
+
+**2. Frontend to API** (`components/chat.tsx`)
+
+The frontend passes context in the request body:
+
+```typescript
+sendMessage(
+  { text: input }, 
+  { 
+    body: { 
+      selectedModel, 
+      isRevision: starterTweet.trim().length > 0,  // flag for revision mode
+      tweet: starterTweet  // the actual tweet content
+    } 
+  }
+);
+```
+
+**3. API Context Injection** (`app/api/chat/route.ts`)
+
+The API passes context to the AI system via `experimental_context`:
+
+```typescript
+experimental_context: { isRevision, tweet } as Context,
+```
+
+**4. Tools Access Context** (`ai/tools.ts`)
+
+Tools receive the context and modify their behavior:
+
+```typescript
+execute: async function* ({ count = 2 }, { messages, experimental_context }) {
+  const { isRevision, tweet } = experimental_context as Context;
+  
+  // Use context to modify the system prompt dynamically
+  system: `...${isRevision ? ` You are revising this tweet: "${tweet}"` : ""}`
+}
+```
+
+### Key Benefits
+
+- **Separation of concerns**: UI state flows cleanly to tool execution
+- **Dynamic behavior**: The same tool behaves differently based on context
+- **Type-safe**: TypeScript ensures consistent context shapes across layers
+- **Flexible**: Tools can access any data without modifying message history
+
+This pattern is useful for any scenario where you need tools to adapt their behavior based on application state without cluttering your system prompts or message history.
 
 ## Deploy Your Own
 
